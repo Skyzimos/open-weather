@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Open Weather</title>
+
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            background: url('/open-weather/media/img/background.jpg');
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            text-align: center;
+            margin: 0;
+        }
+
+        #container {
+            background: rgba(0, 0, 0, 0.05);
+            padding: 30px;
+            border-radius: 4vh;
+            width: 90%;
+            max-width: 420px;
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            font-size: 1.5rem;
+        }
+
+        #minutes {
+            font-size: 3rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        #details {
+            margin-top: 20px;
+            line-height: 5px;
+            font-size: 0.95rem;
+            opacity: 0.9;
+        }
+
+        .test {
+            line-height: normal;
+        }
+
+        span {
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.67);
+            margin-top: 10px;
+            font-size: 0.7rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="container">
+        <h1>We Recommend</h1>
+        <div id="loading">Fetching weather data...</div>
+        <div id="minutes"></div>
+        <div id="details"></div>
+    </div>
+
+    <script>
+        async function fetchWarmUpTime() {
+            const loading = document.getElementById("loading");
+            const minutesDiv = document.getElementById("minutes");
+            const detailsDiv = document.getElementById("details");
+
+            try {
+                loading.textContent = "Getting your location...";
+
+                const pos = await new Promise((res, rej) =>
+                    navigator.geolocation.getCurrentPosition(res, rej)
+                );
+                const { latitude, longitude } = pos.coords;
+
+                loading.textContent = "Checking weather conditions...";
+
+                const weatherResponse = await fetch(
+                    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current_weather=true&hourly=temperature_2m,dewpoint_2m,snowfall&past_days=1`
+                );
+                const weatherData = await weatherResponse.json();
+
+                const tempC = weatherData.current_weather.temperature;
+                const tempF = (tempC * 9 / 5) + 32;
+                const dewpointVals = weatherData.hourly.dewpoint_2m;
+                const dewpointC = dewpointVals ? dewpointVals.slice(-1)[0] : tempC - 1; // fallback
+                const dewpointF = (dewpointC * 9 / 5) + 32;
+                const snowLast24mm = weatherData.hourly.snowfall.slice(-24).reduce((a, b) => a + b, 0);
+                const snowInches = snowLast24mm / 25.4;
+
+                const warmup = calculateWarmup({
+                    tempF,
+                    dewpointF,
+                    snowInches
+                });
+
+                loading.style.display = "none";
+                minutesDiv.textContent = `${warmup} minutes`;
+                detailsDiv.innerHTML = `
+            <p>Temp: ${tempF.toFixed(1)}°F</p>
+            <p>Dewpoint: ${dewpointF.toFixed(1)}°F</p>
+            <p>Snow (last 24h): ${snowInches.toFixed(2)}"</p>
+            <p class='test' style="margin-top:10px;font-style:italic;"><br>
+                Assumed: SUV • Parked Outside • No Remote Start
+                <br>
+                <span>These predictions may not be accurate. While they are correct
+                most of the time, leave some time for yourself in the off chance it's
+                wrong.</span>
+            </p>
+        `;
+            }
+            catch (err) {
+                loading.textContent = "Error getting weather data.";
+                console.error(err);
+            }
+        }
+
+        function calculateWarmup({ tempF, dewpointF, snowInches }) {
+            let minutes = 0;
+
+            const frostLikely = tempF <= 34 && (tempF - dewpointF <= 3);
+            if (frostLikely) minutes += 5;
+
+            if (tempF <= 32) minutes += 5;
+            if (tempF <= 20) minutes += 3;
+            if (tempF <= 10) minutes += 3;
+
+            if (snowInches > 0) minutes += Math.ceil(snowInches * 3);
+
+            return Math.max(0, minutes);
+        }
+
+        fetchWarmUpTime();
+    </script>
+
+</body>
+
+</html>
